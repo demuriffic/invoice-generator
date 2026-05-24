@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Invoice Generator</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Playfair+Display:ital,wght@1,600&display=swap" rel="stylesheet" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='10' y='6' width='38' height='48' rx='5' fill='none' stroke='white' stroke-width='2.5'/%3E%3Cline x1='18' y1='22' x2='46' y2='22' stroke='white' stroke-width='2' stroke-linecap='round' opacity='0.5'/%3E%3Cline x1='18' y1='30' x2='46' y2='30' stroke='white' stroke-width='2' stroke-linecap='round' opacity='0.5'/%3E%3Cline x1='18' y1='38' x2='36' y2='38' stroke='white' stroke-width='2' stroke-linecap='round' opacity='0.5'/%3E%3Cline x1='18' y1='46' x2='46' y2='46' stroke='white' stroke-width='2.5' stroke-linecap='round'/%3E%3Cline x1='38' y1='42' x2='46' y2='42' stroke='white' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E" />
+  <style>
+    :root {
+      --glass-1: rgba(255,255,255,0.06);
+      --glass-2: rgba(255,255,255,0.10);
+      --glass-input: rgba(255,255,255,0.05);
+      --border-glass: rgba(255,255,255,0.12);
+      --border-top: rgba(255,255,255,0.28);
+      --ink: rgba(255,255,255,0.93);
+      --muted: rgba(255,255,255,0.45);
+      --hint: rgba(255,255,255,0.25);
+      --radius: 20px;
+      --blur: blur(32px) saturate(160%);
+      --transition: 180ms ease;
+      --font-body: "Inter", system-ui, sans-serif;
+      --font-display: "Playfair Display", serif;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(255,255,255,0.15) transparent;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: var(--font-body);
+      font-size: 14px;
+      color: var(--ink);
+      min-height: 100vh;
+      background: #080808;
+      overflow-x: hidden;
+    }
+
+    /* Sleek monochrome background — subtle grain + radial vignette */
+    .wallpaper {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      background:
+        radial-gradient(ellipse 80% 60% at 20% 10%, rgba(255,255,255,0.04) 0%, transparent 60%),
+        radial-gradient(ellipse 60% 50% at 80% 80%, rgba(255,255,255,0.03) 0%, transparent 55%),
+        radial-gradient(ellipse 100% 100% at 50% 50%, #111 0%, #050505 100%);
+    }
+
+    /* CSS noise grain overlay */
+    .wallpaper::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='1'/%3E%3C/svg%3E");
+      opacity: 0.035;
+      pointer-events: none;
+    }
+
+    /* Subtle grid lines */
+    .wallpaper::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(255,255,255,0.025) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,255,255,0.025) 1px, transparent 1px);
+      background-size: 64px 64px;
+      mask-image: radial-gradient(ellipse 80% 80% at 50% 50%, black 40%, transparent 100%);
+    }
+
+    .app-shell {
+      position: relative;
+      z-index: 1;
+      display: grid;
+      grid-template-columns: minmax(0,1fr);
+      gap: 20px;
+      padding: 40px 24px 60px;
+      max-width: 1160px;
+      margin: 0 auto;
+    }
+
+    .card {
+      background: var(--glass-1);
+      backdrop-filter: var(--blur);
+      -webkit-backdrop-filter: var(--blur);
+      border: 1px solid var(--border-glass);
+      border-top-color: var(--border-top);
+      border-radius: var(--radius);
+      padding: 28px;
+      box-shadow: 0 1px 0 rgba(255,255,255,0.06) inset, 0 20px 60px rgba(0,0,0,0.5);
+    }
+
+    .card h2 {
+      margin: 0 0 22px;
+      font-size: 15px;
+      font-weight: 500;
+      letter-spacing: 0.02em;
+      color: var(--ink);
+    }
+
+    .field-grid {
+      display: grid;
+      gap: 14px;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    label {
+      font-size: 10px;
+      font-weight: 500;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+    }
+
+    input, textarea, select {
+      font: inherit;
+      font-size: 13px;
+      padding: 9px 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(255,255,255,0.10);
+      background: var(--glass-input);
+      color: var(--ink);
+      transition: border var(--transition), box-shadow var(--transition);
+      -webkit-backdrop-filter: blur(8px);
+      backdrop-filter: blur(8px);
+    }
+
+    input::placeholder, textarea::placeholder { color: var(--hint); }
+
+    input:focus, textarea:focus, select:focus {
+      outline: none;
+      border-color: rgba(255,255,255,0.35);
+      box-shadow: 0 0 0 3px rgba(255,255,255,0.06);
+    }
+
+    input[type="date"]::-webkit-calendar-picker-indicator {
+      filter: invert(1) opacity(0.4);
+      cursor: pointer;
+    }
+
+    textarea { min-height: 80px; resize: vertical; }
+
+    .row {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    .line-items {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 6px;
+    }
+
+    .line-items th, .line-items td {
+      text-align: left;
+      padding: 9px 8px;
+      border-bottom: 1px solid rgba(255,255,255,0.06);
+      vertical-align: middle;
+    }
+
+    .line-items th {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      color: var(--muted);
+      font-weight: 500;
+    }
+
+    .line-items input { width: 100%; }
+
+    .amount {
+      font-weight: 500;
+      color: rgba(255,255,255,0.80);
+    }
+
+    .btn {
+      border: 1px solid rgba(255,255,255,0.15);
+      border-top-color: rgba(255,255,255,0.30);
+      border-radius: 999px;
+      padding: 9px 20px;
+      font-family: var(--font-body);
+      font-size: 12px;
+      font-weight: 500;
+      letter-spacing: 0.02em;
+      cursor: pointer;
+      transition: transform var(--transition), background var(--transition), border-color var(--transition);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.12);
+    }
+
+    .btn-primary {
+      background: rgba(255,255,255,0.12);
+      color: #fff;
+      border-color: rgba(255,255,255,0.25);
+      border-top-color: rgba(255,255,255,0.45);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.22), 0 4px 20px rgba(0,0,0,0.3);
+    }
+
+    .btn-primary:hover {
+      background: rgba(255,255,255,0.18);
+      border-color: rgba(255,255,255,0.35);
+    }
+
+    .btn-secondary {
+      background: rgba(255,255,255,0.05);
+      color: rgba(255,255,255,0.65);
+    }
+
+    .btn-secondary:hover {
+      background: rgba(255,255,255,0.10);
+      color: #fff;
+      border-color: rgba(255,255,255,0.25);
+    }
+
+    .btn:active { transform: scale(0.97); }
+
+    .btn-icon {
+      border-radius: 8px;
+      padding: 5px 11px;
+      font-size: 11px;
+    }
+
+    .totals {
+      margin-top: 20px;
+      display: grid;
+      gap: 4px;
+      max-width: 280px;
+      margin-left: auto;
+    }
+
+    .totals .line {
+      display: flex;
+      justify-content: space-between;
+      padding: 5px 0;
+      border-bottom: 1px solid rgba(255,255,255,0.05);
+    }
+
+    .totals .line span:first-child { color: var(--muted); font-size: 13px; }
+    .totals .line span:last-child  { color: var(--ink); font-weight: 500; font-size: 13px; }
+
+    .totals .line.total {
+      border-bottom: none;
+      padding-top: 12px;
+      margin-top: 4px;
+    }
+
+    .totals .line.total span:first-child { font-size: 14px; color: rgba(255,255,255,0.6); }
+    .totals .line.total span:last-child  { font-size: 18px; font-weight: 600; color: #fff; }
+
+    .toggle {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 400;
+      color: rgba(255,255,255,0.75);
+      cursor: pointer;
+    }
+
+    .toggle input { width: auto; accent-color: rgba(255,255,255,0.8); }
+
+    .preview-actions {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 22px;
+    }
+
+    .invoice {
+      background: var(--glass-2);
+      border: 1px solid var(--border-glass);
+      border-top-color: var(--border-top);
+      border-radius: 16px;
+      padding: 28px;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.12);
+    }
+
+    .invoice-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+      flex-wrap: wrap;
+      padding-bottom: 20px;
+      border-bottom: 1px solid rgba(255,255,255,0.07);
+    }
+
+    .invoice-header h3 {
+      margin: 0 0 10px;
+      font-family: var(--font-display);
+      font-style: italic;
+      font-size: 38px;
+      font-weight: 600;
+      color: #fff;
+      letter-spacing: -0.02em;
+      line-height: 1;
+    }
+
+    .invoice-meta {
+      display: grid;
+      gap: 5px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .invoice-meta span { color: rgba(255,255,255,0.85); font-weight: 500; }
+
+    .party-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 16px;
+      margin: 20px 0;
+    }
+
+    .party-grid h4 {
+      margin: 0 0 5px;
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      color: var(--muted);
+      font-weight: 500;
+    }
+
+    .party-grid .name {
+      font-size: 14px;
+      font-weight: 500;
+      color: #fff;
+    }
+
+    .invoice-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 8px;
+    }
+
+    .invoice-table th, .invoice-table td {
+      text-align: left;
+      padding: 10px 8px;
+      border-bottom: 1px solid rgba(255,255,255,0.06);
+    }
+
+    .invoice-table th {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      color: var(--muted);
+      font-weight: 500;
+    }
+
+    .invoice-table td { color: rgba(255,255,255,0.80); font-size: 13px; }
+
+    .invoice-notes {
+      margin-top: 20px;
+      padding: 13px 16px;
+      border-radius: 12px;
+      background: rgba(255,255,255,0.04);
+      border: 1px solid rgba(255,255,255,0.08);
+      font-size: 12px;
+      color: var(--muted);
+      font-style: italic;
+    }
+
+    .muted { color: var(--muted); }
+
+    .row-adding  { animation: rowIn  220ms ease-out; }
+    .row-removing{ animation: rowOut 160ms ease-in forwards; }
+
+    @keyframes rowIn  { from { opacity:0; transform:translateY(5px); } to { opacity:1; transform:translateY(0); } }
+    @keyframes rowOut { from { opacity:1; } to { opacity:0; height:0; } }
+
+    @media (min-width: 960px) {
+      .app-shell { grid-template-columns: minmax(0,1.1fr) minmax(0,0.9fr); align-items: start; }
+    }
+
+    @media (max-width: 720px) {
+      .card { padding: 18px; }
+      .invoice-header h3 { font-size: 28px; }
+      .app-shell { padding: 24px 16px 48px; }
+    }
+
+    @media print {
+      body { background: #fff; color: #111; }
+      .wallpaper { display: none; }
+      .no-print { display: none !important; }
+      .app-shell { grid-template-columns: 1fr; padding: 0; }
+      .card, .invoice {
+        background: #fff !important;
+        backdrop-filter: none !important;
+        border: none !important;
+        box-shadow: none !important;
+        padding: 0 !important;
+      }
+      label, .muted, .invoice-meta, .invoice-table th, .party-grid h4 { color: #666 !important; }
+      .invoice-header h3, .party-grid .name, .invoice-table td, .totals .line span { color: #111 !important; }
+      .invoice-table th, .invoice-table td, .line-items th, .line-items td { border-bottom-color: #e5e5e5 !important; }
+      .party-grid { background: #f9f9f9 !important; border: 1px solid #eee !important; border-radius: 8px; padding: 14px; }
+      .invoice-notes { background: #f5f5f5 !important; border: 1px solid #ddd !important; color: #555 !important; }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="wallpaper" aria-hidden="true"></div>
+
+  <main class="app-shell">
+    <section class="card no-print" aria-labelledby="form-title">
+      <h2 id="form-title">Invoice details</h2>
+      <div class="field-grid">
+        <div class="field">
+          <label for="from-name">Your name / company</label>
+          <input id="from-name" type="text" placeholder="Your company name" />
+        </div>
+        <div class="field">
+          <label for="to-name">Client / company (optional)</label>
+          <input id="to-name" type="text" placeholder="Client name" />
+        </div>
+        <div class="field">
+          <label for="invoice-number">Invoice number</label>
+          <input id="invoice-number" type="text" placeholder="1001" />
+        </div>
+        <div class="field">
+          <label for="currency">Currency symbol</label>
+          <input id="currency" type="text" maxlength="3" value="₱" />
+        </div>
+        <div class="field">
+          <label for="issue-date">Issue date</label>
+          <input id="issue-date" type="date" />
+        </div>
+        <div class="field">
+          <label for="due-date">Due date (optional)</label>
+          <input id="due-date" type="date" />
+        </div>
+      </div>
+
+      <div class="field" style="margin-top:20px">
+        <label>Line items</label>
+        <table class="line-items" aria-label="Line items">
+          <thead>
+            <tr>
+              <th>Description</th>
+              <th style="width:110px">Hours</th>
+              <th style="width:130px">Rate</th>
+              <th style="width:130px">Amount</th>
+              <th style="width:72px"></th>
+            </tr>
+          </thead>
+          <tbody id="line-items-body"></tbody>
+        </table>
+        <div class="row" style="margin-top:12px">
+          <button class="btn btn-secondary" type="button" id="add-row">+ Add line item</button>
+        </div>
+      </div>
+
+      <div class="row" style="margin-top:20px">
+        <label class="toggle" for="tax-toggle">
+          <input id="tax-toggle" type="checkbox" />
+          Apply VAT / tax
+        </label>
+        <div class="field" style="min-width:130px">
+          <label for="tax-rate">Tax rate %</label>
+          <input id="tax-rate" type="number" min="0" step="0.1" value="12" />
+        </div>
+      </div>
+
+      <div class="field" style="margin-top:18px">
+        <label for="notes">Notes</label>
+        <textarea id="notes" placeholder="Payment terms, bank details, or a short thank you..."></textarea>
+      </div>
+
+      <div class="totals" aria-live="polite">
+        <div class="line"><span>Subtotal</span><span id="subtotal">₱0.00</span></div>
+        <div class="line"><span id="tax-label">Tax (0%)</span><span id="tax-amount">₱0.00</span></div>
+        <div class="line total"><span>Total</span><span id="total">₱0.00</span></div>
+      </div>
+
+      <div class="row" style="margin-top:20px;justify-content:flex-end">
+        <button class="btn btn-primary" type="button" id="generate">Generate invoice</button>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="preview-title" id="preview-card">
+      <div class="preview-actions no-print">
+        <h2 id="preview-title" style="margin:0">Preview</h2>
+        <button class="btn btn-secondary" type="button" id="print">Print / Save as PDF</button>
+      </div>
+      <div id="invoice-preview" class="invoice">
+        <div class="muted" style="font-size:13px">Generate an invoice to preview it here.</div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const lineItemsBody     = document.getElementById("line-items-body");
+    const addRowButton      = document.getElementById("add-row");
+    const taxToggle         = document.getElementById("tax-toggle");
+    const taxRateInput      = document.getElementById("tax-rate");
+    const subtotalEl        = document.getElementById("subtotal");
+    const taxAmountEl       = document.getElementById("tax-amount");
+    const taxLabelEl        = document.getElementById("tax-label");
+    const totalEl           = document.getElementById("total");
+    const currencyInput     = document.getElementById("currency");
+    const invoiceNumberInput= document.getElementById("invoice-number");
+    const issueDateInput    = document.getElementById("issue-date");
+    const dueDateInput      = document.getElementById("due-date");
+    const fromNameInput     = document.getElementById("from-name");
+    const toNameInput       = document.getElementById("to-name");
+    const notesInput        = document.getElementById("notes");
+    const generateButton    = document.getElementById("generate");
+    const printButton       = document.getElementById("print");
+    const invoicePreview    = document.getElementById("invoice-preview");
+
+    let hasGenerated = false;
+
+    const getStoredNumber   = () => localStorage.getItem("invoicegen.lastInvoiceNumber") || "1001";
+    const setStoredNumber   = v => localStorage.setItem("invoicegen.lastInvoiceNumber", v);
+    const getStoredCurrency = () => localStorage.getItem("invoicegen.currency") || "₱";
+    const setStoredCurrency = v => localStorage.setItem("invoicegen.currency", v);
+    const pad = v => String(v).padStart(2,"0");
+
+    function setDefaultDates() {
+      const t = new Date();
+      issueDateInput.value = `${t.getFullYear()}-${pad(t.getMonth()+1)}-${pad(t.getDate())}`;
+    }
+
+    function formatCurrency(value) {
+      return `${currencyInput.value.trim()||"₱"}${value.toFixed(2)}`;
+    }
+
+    function parseNumber(value) {
+      const p = parseFloat(value);
+      return Number.isNaN(p) ? 0 : p;
+    }
+
+    function createRow() {
+      const row = document.createElement("tr");
+      row.className = "line-item row-adding";
+      row.innerHTML = `
+        <td><input type="text" placeholder="Design work" data-field="description" /></td>
+        <td><input type="number" min="0" step="0.1" data-field="hours" placeholder="0" /></td>
+        <td><input type="number" min="0" step="0.01" data-field="rate" placeholder="0" /></td>
+        <td class="amount" data-field="amount">${formatCurrency(0)}</td>
+        <td><button class="btn btn-secondary btn-icon" type="button" data-action="remove">Remove</button></td>
+      `;
+      return row;
+    }
+
+    function recalcRow(row) {
+      const h = parseNumber(row.querySelector('[data-field="hours"]').value);
+      const r = parseNumber(row.querySelector('[data-field="rate"]').value);
+      const a = h * r;
+      row.querySelector('[data-field="amount"]').textContent = formatCurrency(a);
+      row.dataset.amount = a;
+      return a;
+    }
+
+    function recalcTotals() {
+      let sub = 0;
+      Array.from(lineItemsBody.children).forEach(row => { sub += recalcRow(row); });
+      const taxRate = parseNumber(taxRateInput.value);
+      const taxOn   = taxToggle.checked;
+      const tax     = taxOn ? sub * (taxRate/100) : 0;
+      const total   = sub + tax;
+      subtotalEl.textContent  = formatCurrency(sub);
+      taxLabelEl.textContent  = `Tax (${taxOn ? taxRate : 0}%)`;
+      taxAmountEl.textContent = formatCurrency(tax);
+      totalEl.textContent     = formatCurrency(total);
+      return { sub, tax, total };
+    }
+
+    function escapeHtml(v) {
+      return v.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
+    }
+
+    function buildPreview() {
+      const fromName      = escapeHtml(fromNameInput.value.trim() || "Your Company");
+      const toName        = escapeHtml(toNameInput.value.trim()   || "Not specified");
+      const invoiceNumber = escapeHtml(invoiceNumberInput.value.trim() || "1001");
+      const issueDate     = escapeHtml(issueDateInput.value || "");
+      const dueDate       = escapeHtml(dueDateInput.value   || "");
+      const notes         = notesInput.value.trim();
+
+      const rows = Array.from(lineItemsBody.children).map(row => ({
+        description: row.querySelector('[data-field="description"]').value.trim(),
+        hours:  parseNumber(row.querySelector('[data-field="hours"]').value),
+        rate:   parseNumber(row.querySelector('[data-field="rate"]').value),
+        amount: parseNumber(row.querySelector('[data-field="hours"]').value) * parseNumber(row.querySelector('[data-field="rate"]').value)
+      })).filter(r => r.description || r.hours || r.rate);
+
+      const totals   = recalcTotals();
+      const taxOn    = taxToggle.checked;
+      const taxRate  = parseNumber(taxRateInput.value);
+
+      const rowsMarkup = rows.length
+        ? rows.map(r => `
+            <tr>
+              <td>${escapeHtml(r.description || "Service")}</td>
+              <td>${r.hours.toFixed(1)}</td>
+              <td>${formatCurrency(r.rate)}</td>
+              <td style="font-weight:500;color:#fff">${formatCurrency(r.amount)}</td>
+            </tr>`).join("")
+        : `<tr><td colspan="4" class="muted">No line items yet.</td></tr>`;
+
+      return `
+        <div class="invoice-header">
+          <div>
+            <h3>Invoice</h3>
+            <div class="invoice-meta">
+              <div>No. <span>${invoiceNumber}</span></div>
+              <div>Issued <span>${issueDate || "—"}</span></div>
+              ${dueDate ? `<div>Due <span>${dueDate}</span></div>` : ""}
+            </div>
+          </div>
+          <div style="text-align:right;padding-top:4px">
+            <div style="font-size:10px;text-transform:uppercase;letter-spacing:.14em;color:rgba(255,255,255,0.3)">From</div>
+            <div style="font-size:15px;font-weight:500;color:#fff;margin-top:5px">${fromName}</div>
+          </div>
+        </div>
+        <div class="party-grid">
+          <div><h4>Billed to</h4><div class="name">${toName}</div></div>
+        </div>
+        <table class="invoice-table">
+          <thead><tr><th>Description</th><th>Hours</th><th>Rate</th><th>Amount</th></tr></thead>
+          <tbody>${rowsMarkup}</tbody>
+        </table>
+        <div class="totals" style="margin-top:20px">
+          <div class="line"><span>Subtotal</span><span>${formatCurrency(totals.sub)}</span></div>
+          ${taxOn ? `<div class="line"><span>Tax (${taxRate}%)</span><span>${formatCurrency(totals.tax)}</span></div>` : ""}
+          <div class="line total"><span>Total due</span><span>${formatCurrency(totals.total)}</span></div>
+        </div>
+        ${notes ? `<div class="invoice-notes">${escapeHtml(notes)}</div>` : ""}
+      `;
+    }
+
+    addRowButton.addEventListener("click", () => { lineItemsBody.appendChild(createRow()); recalcTotals(); });
+
+    lineItemsBody.addEventListener("input", e => { if (e.target.matches("input")) recalcTotals(); });
+
+    lineItemsBody.addEventListener("click", e => {
+      const btn = e.target.closest("button[data-action='remove']");
+      if (!btn) return;
+      const row = btn.closest("tr");
+      if (!row) return;
+      if (lineItemsBody.children.length === 1) {
+        row.querySelectorAll("input").forEach(i => i.value = "");
+        recalcTotals(); return;
+      }
+      row.classList.add("row-removing");
+      row.addEventListener("animationend", () => { row.remove(); recalcTotals(); }, { once: true });
+    });
+
+    taxToggle.addEventListener("change",  () => { recalcTotals(); if (hasGenerated) invoicePreview.innerHTML = buildPreview(); });
+    taxRateInput.addEventListener("input",() => { recalcTotals(); if (hasGenerated) invoicePreview.innerHTML = buildPreview(); });
+
+    currencyInput.addEventListener("input", () => {
+      currencyInput.value = currencyInput.value.trim() || "₱";
+      setStoredCurrency(currencyInput.value);
+      recalcTotals();
+      if (hasGenerated) invoicePreview.innerHTML = buildPreview();
+    });
+
+    generateButton.addEventListener("click", () => {
+      invoicePreview.innerHTML = buildPreview();
+      hasGenerated = true;
+      const n = parseInt(invoiceNumberInput.value.trim(), 10);
+      if (!Number.isNaN(n)) { const next = String(n+1); setStoredNumber(next); invoiceNumberInput.value = next; }
+    });
+
+    printButton.addEventListener("click", () => window.print());
+
+    function init() {
+      invoiceNumberInput.value = getStoredNumber();
+      currencyInput.value      = getStoredCurrency();
+      setDefaultDates();
+      lineItemsBody.appendChild(createRow());
+      recalcTotals();
+    }
+
+    init();
+  </script>
+</body>
+</html>
